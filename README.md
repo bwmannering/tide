@@ -6,25 +6,30 @@
 
 Every day gets a page. Notes link to each other. A map shows how it all connects. Your notes are plain files on your own computer: no account, no subscription.
 
-**[Download for Windows](https://github.com/bwmannering/tide/releases/latest/download/Tide-windows.zip)** · [Install](#install) · [Features](#features) · [Tide in Blood](https://github.com/bwmannering/tide-blood) · [Buy me a coffee](https://www.buymeacoffee.com/bwmannering)
+**[Download for Windows](https://github.com/bwmannering/tide/releases/latest/download/Tide-Setup.exe)** · [for Linux](https://github.com/bwmannering/tide/releases/latest/download/tide_amd64.deb) · [Install](#install) · [Features](#features) · [Tide in Blood](https://github.com/bwmannering/tide-blood) · [Buy me a coffee](https://www.buymeacoffee.com/bwmannering)
 
 ## Install
 
 ### Windows
 
-1. [Download Tide-windows.zip](https://github.com/bwmannering/tide/releases/latest/download/Tide-windows.zip) and unzip it somewhere it can stay.
-2. Open `Tide.exe`.
+1. [Download Tide-Setup.exe](https://github.com/bwmannering/tide/releases/latest/download/Tide-Setup.exe) and open it.
+2. Tide is now in your Start menu.
 
-That is all. Tested on Windows 11. Your notes are kept in a folder called `Tide` in your home folder.
+Tested on Windows 11. Your notes are kept in a folder called `Tide` in your home folder.
 
 Tide is not signed yet, so Windows may warn you the first time, and Smart App Control may block it. If you would rather not run it, you can [build it yourself](CONTRIBUTING.md).
 
-- **Update:** close Tide and replace the old files with the new ones.
-- **Uninstall:** turn off "Open in Tide" in Settings if you used it, then delete the unzipped folder. Your notes stay.
+- **Update:** download the new setup and open it.
+- **Uninstall:** in Windows Settings, under Apps. Your notes stay.
+- **Rather not install?** [Tide-windows.zip](https://github.com/bwmannering/tide/releases/latest/download/Tide-windows.zip) has the same app. Unzip it and open `Tide.exe`.
 
 ### Linux
 
-There is no download yet. It takes two commands to [build it](CONTRIBUTING.md) on Ubuntu.
+For Ubuntu 24.04 or newer, and systems based on it: [download tide_amd64.deb](https://github.com/bwmannering/tide/releases/latest/download/tide_amd64.deb), then
+
+    sudo apt install ./tide_amd64.deb
+
+On anything else, [build it](CONTRIBUTING.md).
 
 ### Mac and phones
 

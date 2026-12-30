@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Tide
+Comment=A daily note-taking app
+Exec=tide
+Icon=tide
+Terminal=false
+Categories=Office;TextEditor;
+Keywords=notes;journal;markdown;

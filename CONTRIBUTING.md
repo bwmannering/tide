@@ -35,6 +35,10 @@ After changing anything in `editor/`, run `npm install` once and then `npm run b
 
 Try the app only on made-up notes. This makes 60 days of them: `cargo run --bin demo FOLDER/Notes 60`, then `tide FOLDER`.
 
+## Make the downloads
+
+`sh packaging/build.sh` makes the Windows installer, the zip and the Linux package, all into `dist/`. The top of the script says what it needs.
+
 ## Where things are
 
 | | |
