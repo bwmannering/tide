@@ -1,6 +1,8 @@
 # Tide
 
-A quiet place to think. Write a day or an idea equally fast, link notes together, and watch them grow into a map.
+**A daily note-taking app.** Good for work, school and journaling.
+
+Write a day or an idea equally fast, link notes together, and watch them grow into a map.
 
 Your notes are plain Markdown files in a folder you own. No account, no cloud.
 
@@ -20,7 +22,7 @@ The same app, written twice. Both open the same folder of notes, so you can try 
 
 ## Vision
 
-An easier Obsidian: simple enough to just open and write, with room to go deep. Journaling is part of it but not the headline. Also good for school notes.
+An easier Obsidian: simple enough to just open and write, with room to go deep. Made for every day: work, school and journaling alike.
 
 What that means when changing things:
 
