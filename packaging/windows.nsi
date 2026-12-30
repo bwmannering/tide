@@ -3,6 +3,7 @@
 Unicode true
 SetCompressor /SOLID lzma
 !include MUI2.nsh
+!include LogicLib.nsh
 !ifndef NAME
   !define NAME "Tide"
 !endif
@@ -13,6 +14,8 @@ OutFile "${OUT}"
 InstallDir "$LOCALAPPDATA\Programs\${NAME}"
 InstallDirRegKey HKCU "${GONE}" "InstallLocation"
 RequestExecutionLevel user
+; A file that cannot be written stops the setup, also without a window, instead of being left out.
+AllowSkipFiles off
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "${NAME}"
 VIAddVersionKey "FileDescription" "${NAME} Setup"
@@ -30,11 +33,20 @@ VIAddVersionKey "LegalCopyright" "MIT License"
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
+; Windows lets the files of a running program be renamed but not replaced. A renamed one can be in use itself, so each gets a number.
+!macro ASIDE FILE
+  StrCpy $1 0
+  ${Do}
+    IntOp $1 $1 + 1
+    Delete "$INSTDIR\${FILE}.old$1"
+  ${LoopWhile} ${FileExists} "$INSTDIR\${FILE}.old$1"
+  Rename "$INSTDIR\${FILE}" "$INSTDIR\${FILE}.old$1"
+!macroend
+
 Section
   SetOutPath "$INSTDIR"
-  ; Windows lets a running program be renamed but not replaced.
-  Delete "$INSTDIR\Tide.old.exe"
-  Rename "$INSTDIR\Tide.exe" "$INSTDIR\Tide.old.exe"
+  !insertmacro ASIDE "Tide.exe"
+  !insertmacro ASIDE "WebView2Loader.dll"
   ClearErrors
   File "${FROM}\Tide.exe"
   File "${FROM}\WebView2Loader.dll"
@@ -43,7 +55,10 @@ Section
   SetOutPath "$INSTDIR\licenses"
   File "${FROM}\licenses\*.*"
   SetOutPath "$INSTDIR"
-  Delete "$INSTDIR\Tide.old.exe"
+  ; Those still in use stay until next time.
+  Delete "$INSTDIR\Tide.exe.old*"
+  Delete "$INSTDIR\WebView2Loader.dll.old*"
+  Delete "$INSTDIR\Tide.old*.exe"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   ; A shortcut that is there already may open a folder someone chose.
   IfFileExists "$SMPROGRAMS\${NAME}.lnk" +2
@@ -86,7 +101,9 @@ Section "Uninstall"
     !insertmacro FORGET "markdown"
     !insertmacro FORGET "txt"
   kept:
-  Delete "$INSTDIR\Tide.old.exe"
+  Delete "$INSTDIR\Tide.exe.old*"
+  Delete "$INSTDIR\Tide.old*.exe"
+  Delete "$INSTDIR\WebView2Loader.dll.old*"
   Delete "$INSTDIR\WebView2Loader.dll"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\tide.ico"
