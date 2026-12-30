@@ -1,12 +1,14 @@
 # Tide
 
-**A daily note-taking app.** Good for work, school and journaling.
+**A daily note-taking app.** Good for work, school, journaling and code.
 
 ![Today's page in Tide](docs/today.png)
 
 Every day gets a page. Notes link to each other. A map shows how it all connects. Your notes are plain files on your own computer: no account, no subscription.
 
-**[Download for Windows](https://github.com/bwmannering/tide/releases/latest/download/Tide-Setup.exe)** · [for Linux](https://github.com/bwmannering/tide/releases/latest/download/tide_amd64.deb) · [Install](#install) · [Features](#features) · [Tide in Blood](https://github.com/bwmannering/tide-blood) · [Buy me a coffee](https://www.buymeacoffee.com/bwmannering)
+**[Download for Windows](https://github.com/bwmannering/tide/releases/latest/download/Tide-Setup.exe)** · [for Linux](https://github.com/bwmannering/tide/releases/latest/download/tide_amd64.deb) · [Install](#install) · [Features](#features) · [For developers](#for-developers) · [Tide in Blood](https://github.com/bwmannering/tide-blood)
+
+<a href="https://www.buymeacoffee.com/bwmannering"><img src="docs/coffee.svg" alt="Buy me a coffee" height="44"></a>
 
 ## Install
 
@@ -58,6 +60,15 @@ There are five color themes and five typefaces.
   <img src="docs/map.png" alt="The brain map" width="49%">
   <img src="docs/light.png" alt="The light theme" width="49%">
 </p>
+
+## For developers
+
+![A note with Python code in color](docs/code.png)
+
+- **Code blocks** with colors for over 20 languages and a Copy button. Type three backticks and a language, or use the `/` menu.
+- **Plain Markdown files** in normal folders, so your notes work with Git, grep and your editor.
+- **Keyboard first.** `Ctrl+K` to search, `Ctrl+N` for a note, `Ctrl+Tab` between tabs.
+- **Yours to change.** MIT licensed, written in Rust, and small enough to read. [How to build it](CONTRIBUTING.md).
 
 ## Pick your Tide
 
