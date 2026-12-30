@@ -1,0 +1,9 @@
+/target
+/demo
+/editor/node_modules
+
+# Kept on the computer only
+/NOTES.md
+/*.cmd
+/my-journal
+/fix.py
