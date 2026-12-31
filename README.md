@@ -1,3 +1,5 @@
+<img src="docs/logo.svg" alt="" width="96">
+
 # Tide
 
 **A daily note-taking app.** Good for work, school, journaling and code.
@@ -54,7 +56,7 @@ Not yet. See [what's next](#whats-next).
 | Tabs, or two notes side by side | Folders and bookmarks | Export to Markdown, web page or JSON |
 | Focus mode | Every note that links here | Separate vaults for work, school and home |
 
-There are five color themes and five typefaces.
+There are five color themes and five typefaces, and the icon on your taskbar matches the theme.
 
 <p>
   <img src="docs/map.png" alt="The brain map" width="49%">

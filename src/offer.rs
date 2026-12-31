@@ -94,6 +94,15 @@ mod windows {
         (done == 0).then(|| String::from_utf16_lossy(&room[..end]))
     }
 
+    /// Whether the taskbar is light, which Windows keeps apart from how programs look.
+    pub fn light_taskbar() -> bool {
+        let (key, name) = (below(r"Microsoft\Windows\CurrentVersion\Themes\Personalize"), wide("SystemUsesLightTheme"));
+        let (mut on, mut len) = (0u32, 4u32);
+        // SAFETY: both names end in a zero, and there is room for the four bytes asked for. 16 asks for a number.
+        let done = unsafe { RegGetValueW(USER, key.as_ptr(), name.as_ptr(), 16, std::ptr::null_mut(), (&raw mut on).cast(), &mut len) };
+        done == 0 && on != 0
+    }
+
     /// Whether files open in this very Tide.
     pub fn offered(program: &Path, root: &Path) -> bool {
         written(&format!("Classes\\{NOTE}\\shell\\open\\command"), "").is_some_and(|now| now == command(program, root))
@@ -157,7 +166,7 @@ mod windows {
 }
 
 #[cfg(windows)]
-pub use windows::{choose, offer, offered, say, withdraw};
+pub use windows::{choose, light_taskbar, offer, offered, say, withdraw};
 
 #[cfg(not(windows))]
 mod elsewhere {
@@ -166,8 +175,9 @@ mod elsewhere {
     pub fn offer(program: &Path, root: &Path) -> Result<(), String> { let _ = rows(program, root); Err("Only Windows has this.".into()) }
     pub fn withdraw() {}
     pub fn choose() {}
+    pub fn light_taskbar() -> bool { false }
     pub fn say(text: &str) { eprintln!("{text}"); }
 }
 
 #[cfg(not(windows))]
-pub use elsewhere::{choose, offer, offered, say, withdraw};
+pub use elsewhere::{choose, light_taskbar, offer, offered, say, withdraw};

@@ -4,6 +4,7 @@
 //! everything else here is rebuilt from them.
 
 use chrono::{Datelike, NaiveDate, NaiveDateTime};
+pub mod badge;
 pub mod export;
 pub mod scene;
 

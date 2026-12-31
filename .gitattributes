@@ -2,4 +2,3 @@
 *.cmd text eol=crlf
 *.ttf binary
 *.ico binary
-*.rgba binary

@@ -73,6 +73,8 @@ Section
   WriteRegStr HKCU "${GONE}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
   WriteRegDWORD HKCU "${GONE}" "NoModify" 1
   WriteRegDWORD HKCU "${GONE}" "NoRepair" 1
+  ; Windows looks again at the icons it had in mind.
+  System::Call "shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)"
   SectionGetSize 0 $0
   WriteRegDWORD HKCU "${GONE}" "EstimatedSize" $0
 SectionEnd
