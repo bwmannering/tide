@@ -122,6 +122,8 @@ fn main() {
     if std::fs::read_to_string("/proc/version").is_ok_and(|v| v.to_lowercase().contains("microsoft")) && std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
         std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
     }
+    #[cfg(windows)]
+    links::own_place();
     SAVER.set(Saver::start(|e| TROUBLE.lock().unwrap().push(e))).ok();
     if let Some(file) = &asked().1 {
         let start = match among(root(), file) {
@@ -2587,7 +2589,7 @@ fn SettingsView() -> Element {
                 }
             }
             h2 { "App icon" }
-            p { class: "under", style: "margin-bottom:10px", {if cfg!(windows) { "Pick one for the taskbar and your shortcuts. My theme changes with the colors above. The taskbar can take a few seconds." } else { "Pick one for the window. My theme changes with the colors above." }} }
+            p { class: "under", style: "margin-bottom:10px", {if cfg!(windows) { "Pick one for the taskbar and your shortcuts. My theme changes with the colors above." } else { "Pick one for the window. My theme changes with the colors above." }} }
             for minimal in [false, true] {
                 div { class: "icons", role: "group", "aria-label": if minimal { "App icon, without a box" } else { "App icon" },
                     for of in std::iter::once(None).chain((0..THEMES.len()).map(Some)) {

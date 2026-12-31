@@ -1,31 +1,71 @@
-//! The icon outside Tide's window. Windows takes the one on the taskbar from Tide's shortcut, open or not, so a new icon has to go on the
-//! shortcuts too: in the Start menu, on the desktop and pinned to the taskbar. Only those that open this very Tide are touched.
+//! The icon outside Tide's window: on the taskbar, and on Tide's shortcuts in the Start menu, on the desktop and pinned to the taskbar.
+//!
+//! Left to itself Windows shows the icon of a shortcut on the taskbar, and only reads it again when the window has been away. So Tide asks
+//! for a place of its own there, which shows the window's icon as it changes. Only when it is pinned, the pin's icon is the one that counts.
 
 use brain::badge::{self, Dress};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
-use windows::core::{Interface, HSTRING};
+use windows::core::{Interface, GUID, HSTRING};
 use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, STGM_READWRITE};
-use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Programs, FOLDERID_RoamingAppData, IShellLinkW, ITaskbarList, SHChangeNotify, SHGetKnownFolderPath, ShellLink, TaskbarList, KF_FLAG_DEFAULT, SHCNE_UPDATEITEM, SHCNF_FLUSH, SHCNF_PATHW};
+use windows::Win32::Storage::EnhancedStorage::PKEY_AppUserModel_ID;
+use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
+use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Programs, FOLDERID_RoamingAppData, IShellLinkW, ITaskbarList, SHChangeNotify, SHGetKnownFolderPath, SetCurrentProcessExplicitAppUserModelID, ShellLink, TaskbarList, KF_FLAG_DEFAULT, SHCNE_UPDATEITEM, SHCNF_FLUSH, SHCNF_PATHW};
 use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetForegroundWindow, GetWindowTextLengthW, GetWindowThreadProcessId, IsWindowVisible};
 
+/// Asks for a place of Tide's own on the taskbar. This has to come before its first window.
+pub fn own_place() {
+    let Ok(me) = std::env::current_exe() else { return };
+    // A pin only holds the window if both have the same name, or neither has one.
+    let name = match pinned(&me) {
+        Some(name) if name.is_empty() => return,
+        Some(name) => name,
+        None => {
+            let place = me.to_string_lossy().to_lowercase();
+            format!("Tide.{:08x}", place.bytes().fold(0x811c9dc5u32, |h, b| (h ^ b as u32).wrapping_mul(0x01000193)))
+        }
+    };
+    // SAFETY: the name ends in a zero and is copied.
+    let _ = unsafe { SetCurrentProcessExplicitAppUserModelID(&HSTRING::from(name)) };
+}
+
+/// The name on the pin that opens this program, which may be empty, if there is one.
+fn pinned(me: &Path) -> Option<String> {
+    let exe = me.file_name()?.to_string_lossy().to_lowercase().into_bytes();
+    // Reading them as shortcuts takes longer, so only those that name the program are.
+    let named = |at: &PathBuf| {
+        let all: Vec<u8> = std::fs::read(at).unwrap_or_default().iter().filter(|b| **b != 0).map(|b| b.to_ascii_lowercase()).collect();
+        all.windows(exe.len()).any(|w| w == exe)
+    };
+    let some: Vec<PathBuf> = links_in(pins()).into_iter().filter(named).collect();
+    if some.is_empty() {
+        return None;
+    }
+    let me = me.to_owned();
+    let read = move || {
+        // SAFETY: this thread is new, and COM is only used on it.
+        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.ok().ok()?;
+        let link = some.iter().find_map(|at| opens(at, &me))?;
+        // SAFETY: as above.
+        let name = unsafe { link.cast::<IPropertyStore>().and_then(|all| all.GetValue(&PKEY_AppUserModel_ID)) };
+        Some(name.map(|n| n.to_string()).unwrap_or_default())
+    };
+    std::thread::spawn(read).join().ok()?
+}
+
 /// Puts an icon on the shortcuts, once nothing else was chosen for a moment.
-///
-/// Windows does not look at a shortcut again while its window is on the taskbar. So the window goes away, the shortcut changes, and it comes back.
-/// It can miss the first change of a shortcut for up to three seconds, so once nothing more is chosen it all happens once more.
 pub fn wear(name: String, dress: Dress, boxed: bool) {
     static LAST: AtomicU64 = AtomicU64::new(0);
-    /// Held while the taskbar changes. Whether the second time is still to come.
-    static AGAIN: Mutex<bool> = Mutex::new(false);
+    /// Held while the shortcuts change.
+    static BUSY: Mutex<()> = Mutex::new(());
     let turn = LAST.fetch_add(1, Ordering::SeqCst) + 1;
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(250));
-        let latest = || LAST.load(Ordering::SeqCst) == turn;
-        let mut again = AGAIN.lock().unwrap_or_else(|e| e.into_inner());
-        if !latest() {
+        let _busy = BUSY.lock().unwrap_or_else(|e| e.into_inner());
+        if LAST.load(Ordering::SeqCst) != turn {
             return;
         }
         let Ok(me) = std::env::current_exe() else { return };
@@ -33,26 +73,22 @@ pub fn wear(name: String, dress: Dress, boxed: bool) {
         if unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_err() {
             return;
         }
-        let mine: Vec<(PathBuf, IShellLinkW)> = shortcuts().into_iter().filter_map(|at| Some((opens(&at, &me)?, at))).map(|(link, at)| (at, link)).collect();
-        if mine.is_empty() {
-            return;
-        }
         let Some(icon) = kept(&me, &name, dress, boxed) else { return };
         // The one Tide came with is as good, if that is the one wanted.
         let first = (dress == badge::DEEP && boxed).then(|| me.with_file_name("tide.ico"));
-        let mine: Vec<_> = mine.into_iter().filter(|(_, link)| !first.as_ref().is_some_and(|f| wears(link, f))).collect();
-        if mine.iter().any(|(_, link)| !wears(link, &icon)) {
-            look_again(&mine, &icon);
-            *again = true;
-        }
-        if *again {
-            drop(again);
-            std::thread::sleep(Duration::from_millis(3500));
-            let mut again = AGAIN.lock().unwrap_or_else(|e| e.into_inner());
-            if latest() {
-                look_again(&mine, &icon);
-                *again = false;
+        let fine = |link: &IShellLinkW| wears(link, &icon) || first.as_ref().is_some_and(|f| wears(link, f));
+        let change = |folder| {
+            for at in links_in(folder) {
+                if let Some(link) = opens(&at, &me).filter(|link| !fine(link)) {
+                    let _ = put(&at, &link, &icon);
+                }
             }
+        };
+        change(known(&FOLDERID_Programs));
+        change(known(&FOLDERID_Desktop));
+        // Windows does not look at a pin again while its window is there.
+        if links_in(pins()).iter().filter_map(|at| opens(at, &me)).any(|link| !fine(&link)) {
+            while_away(|| change(pins()));
         }
     });
 }
@@ -68,23 +104,25 @@ fn kept(me: &Path, name: &str, dress: Dress, boxed: bool) -> Option<PathBuf> {
     Some(at)
 }
 
-/// Every shortcut where Tide's own could be.
-fn shortcuts() -> Vec<PathBuf> {
+/// One of the folders Windows knows.
+fn known(id: &GUID) -> Option<PathBuf> {
     // SAFETY: Windows gives text that ends in a zero and is ours to free, which happens once it is copied.
-    let known = |id| unsafe {
+    unsafe {
         let given = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None).ok()?;
         let path = given.to_string().ok().map(PathBuf::from);
         CoTaskMemFree(Some(given.0.cast()));
         path
-    };
-    let pinned = known(&FOLDERID_RoamingAppData).map(|p| p.join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"));
-    [known(&FOLDERID_Programs), known(&FOLDERID_Desktop), pinned]
-        .into_iter()
-        .flatten()
-        .filter_map(|folder| std::fs::read_dir(folder).ok())
-        .flat_map(|all| all.flatten().map(|f| f.path()))
-        .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")))
-        .collect()
+    }
+}
+
+/// Where Windows keeps what is pinned to the taskbar.
+fn pins() -> Option<PathBuf> {
+    known(&FOLDERID_RoamingAppData).map(|p| p.join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"))
+}
+
+fn links_in(folder: Option<PathBuf>) -> Vec<PathBuf> {
+    let all = folder.and_then(|f| std::fs::read_dir(f).ok()).into_iter().flatten().flatten().map(|f| f.path());
+    all.filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk"))).collect()
 }
 
 fn text(room: &[u16]) -> String {
@@ -119,17 +157,15 @@ fn put(at: &Path, link: &IShellLinkW, icon: &Path) -> windows::core::Result<()> 
     // SAFETY: as above.
     unsafe {
         let at = HSTRING::from(at);
-        if !wears(link, icon) {
-            link.SetIconLocation(&HSTRING::from(icon), 0)?;
-            link.cast::<IPersistFile>()?.Save(&at, true)?;
-        }
+        link.SetIconLocation(&HSTRING::from(icon), 0)?;
+        link.cast::<IPersistFile>()?.Save(&at, true)?;
         SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSH, Some(at.as_ptr().cast()), None);
     }
     Ok(())
 }
 
-/// Takes Tide's windows off the taskbar, gives the shortcuts their icon, and puts the windows back.
-fn look_again(mine: &[(PathBuf, IShellLinkW)], icon: &Path) {
+/// Takes Tide's windows off the taskbar, does something, and puts them back.
+fn while_away(act: impl FnOnce()) {
     extern "system" fn one(window: HWND, all: LPARAM) -> windows::core::BOOL {
         // SAFETY: `all` is the list below, which outlives the search.
         unsafe {
@@ -153,9 +189,7 @@ fn look_again(mine: &[(PathBuf, IShellLinkW)], icon: &Path) {
             let _ = bar.DeleteTab(*w);
         }
         std::thread::sleep(Duration::from_millis(150));
-        for (at, link) in mine {
-            let _ = put(at, link, icon);
-        }
+        act();
         std::thread::sleep(Duration::from_millis(300));
         for w in &all {
             let _ = bar.AddTab(*w);
