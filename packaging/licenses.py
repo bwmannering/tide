@@ -6,7 +6,7 @@ known = {(p['name'], p['version']): p for p in json.load(open(meta))['packages']
 texts, without = {}, []
 for line in open(tree):
     part = line.split()
-    if len(part) < 2 or part[0] == 'tide':
+    if len(part) < 2 or part[0] in ('tide', 'libxdo', 'native-tls'):  # Tide's own
         continue
     p = known[(part[0], part[1].lstrip('v'))]
     name = f"{p['name']} {p['version']} ({p['license']})"

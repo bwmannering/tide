@@ -1,0 +1,7 @@
+# Stands in for the crate of the same name, which presses copy and paste for menus. Tide has no menus,
+# and the library behind it has another version on nearly every Linux.
+[package]
+name = "libxdo"
+version = "0.6.0"
+edition = "2021"
+license = "MIT"

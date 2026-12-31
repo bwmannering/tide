@@ -1,0 +1,10 @@
+# Stands in for the crate of the same name, which makes secure connections to the web. Tide makes none:
+# the only connection is to its own window, on the same computer. Without this, Linux needs one exact OpenSSL.
+[package]
+name = "native-tls"
+version = "0.2.18"
+edition = "2021"
+license = "MIT"
+
+[features]
+vendored = []

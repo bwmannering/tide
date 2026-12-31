@@ -37,7 +37,7 @@ Try the app only on made-up notes. This makes 60 days of them: `cargo run --bin 
 
 ## Make the downloads
 
-`sh packaging/build.sh` makes the Windows installer, the zip and the Linux package, all into `dist/`. The top of the script says what it needs.
+`sh packaging/build.sh` makes the Windows installer, the zip and the packages for Ubuntu, Fedora and Arch, all into `dist/`. The top of the script says what it needs.
 
 ## Where things are
 

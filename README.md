@@ -8,7 +8,7 @@
 
 Every day gets a page. Notes link to each other. A map shows how it all connects. Your notes are plain files on your own computer: no account, no subscription.
 
-**[Download for Windows](https://github.com/bwmannering/tide/releases/latest/download/Tide-Setup.exe)** · [for Linux](https://github.com/bwmannering/tide/releases/latest/download/tide_amd64.deb) · [Install](#install) · [Features](#features) · [For developers](#for-developers) · [Tide in Blood](https://github.com/bwmannering/tide-blood)
+**[Download for Windows](https://github.com/bwmannering/tide/releases/latest/download/Tide-Setup.exe)** · [for Linux](#linux) · [Install](#install) · [Features](#features) · [For developers](#for-developers) · [Tide in Blood](https://github.com/bwmannering/tide-blood)
 
 <a href="https://www.buymeacoffee.com/bwmannering"><img src="docs/coffee.svg" alt="Buy me a coffee" height="44"></a>
 
@@ -29,11 +29,13 @@ Tide is not signed yet, so Windows may warn you the first time, and Smart App Co
 
 ### Linux
 
-For Ubuntu 24.04 or newer, and systems based on it: [download tide_amd64.deb](https://github.com/bwmannering/tide/releases/latest/download/tide_amd64.deb), then
+| | Download | Then, in the folder it is in |
+|---|---|---|
+| **Ubuntu 24.04 or newer, Mint 22, Debian 13** | [tide_amd64.deb](https://github.com/bwmannering/tide/releases/latest/download/tide_amd64.deb) | `sudo apt install ./tide_amd64.deb` |
+| **Fedora 44 or newer** | [tide-x86_64.rpm](https://github.com/bwmannering/tide/releases/latest/download/tide-x86_64.rpm) | `sudo dnf install ./tide-x86_64.rpm` |
+| **Arch, CachyOS, Manjaro** | [tide-x86_64.pkg.tar.zst](https://github.com/bwmannering/tide/releases/latest/download/tide-x86_64.pkg.tar.zst) | `sudo pacman -U tide-x86_64.pkg.tar.zst` |
 
-    sudo apt install ./tide_amd64.deb
-
-On anything else, [build it](CONTRIBUTING.md).
+Tide does not update itself: download the new one and do the same again. On anything else, [build it](CONTRIBUTING.md).
 
 ### Mac and phones
 
