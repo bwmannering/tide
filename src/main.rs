@@ -23,6 +23,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
+#[cfg(windows)]
+mod links;
 mod offer;
 
 static START: OnceLock<Instant> = OnceLock::new();
@@ -150,7 +152,7 @@ fn frame(w: f64, h: f64) -> Config {
         .with_min_inner_size(LogicalSize::new(360.0, 420.0))
         // A window shown before its page has anything to draw waits half a second for it. `App` shows it.
         .with_visible(false);
-    let icon = Theme::badge(Theme::chosen(), minimal(), 64);
+    let icon = Mark::chosen().badge(Theme::chosen(), 64);
     let window = window.with_window_icon(icon.clone()).with_decorations(!bare());
     // The shadow is Windows' own, and brings its rounded corners and edges to pull on.
     #[cfg(windows)]
@@ -292,9 +294,42 @@ fn wants_flat() -> bool {
     choice("map").as_deref() == Some("2d")
 }
 
-/// Whether the icon is only the moon, without a box behind it.
-fn minimal() -> bool {
-    choice("icon").as_deref() == Some("minimal")
+/// The icon someone picked: that of a theme, or of whichever theme is in use, with a box behind the moon or without.
+#[derive(Clone, Copy, PartialEq)]
+struct Mark {
+    of: Option<usize>,
+    minimal: bool,
+}
+
+impl Mark {
+    fn chosen() -> Mark {
+        let said = choice("icon").unwrap_or_default();
+        let name = said.strip_suffix("minimal").unwrap_or(&said).trim();
+        Mark { of: THEMES.iter().position(|t| t.name == name), minimal: said.ends_with("minimal") }
+    }
+
+    /// How it is kept in the settings.
+    fn said(self) -> String {
+        format!("{}{}", self.of.map_or("match", |i| THEMES[i].name), if self.minimal { " minimal" } else { "" })
+    }
+
+    /// Its colors in the taskbar, while this theme is in use.
+    fn dress(self, theme: usize) -> badge::Dress {
+        let which = self.of.unwrap_or(theme);
+        // The second moon is for a light taskbar, where a pale one without a box would hardly show.
+        let (moon, dusk, behind, front) = match THEMES[which].name {
+            "Shore" => (0xd9a648, 0xd9a648, 0x4f9a86, 0x1a6b5a),
+            "Kelp" => (0xdbbc7f, 0xc9a45c, 0x7fa08a, 0xa7c080),
+            HULL => (0xefe1c6, 0xd3b078, 0xa8701f, 0xeaa93f),
+            NIGHT => (0xe8e4dd, 0xa9a59d, 0x85858f, 0x4b4b55),
+            _ => (badge::DEEP[1], 0xcdb27c, badge::DEEP[2], badge::DEEP[3]),
+        };
+        [THEMES[which].back, if self.minimal && offer::light_taskbar() { dusk } else { moon }, behind, front]
+    }
+
+    fn badge(self, theme: usize, size: u32) -> Option<Badge> {
+        Badge::from_rgba(badge::draw(size as usize, self.dress(theme), !self.minimal), size, size).ok()
+    }
 }
 
 struct Face {
@@ -395,20 +430,6 @@ impl Theme {
         theme
     }
 
-    /// The icon in the colors of a theme.
-    fn badge(which: usize, minimal: bool, size: u32) -> Option<Badge> {
-        // The second moon is for a light taskbar, where a pale one without a box would hardly show.
-        let (moon, dusk, behind, front) = match THEMES[which].name {
-            "Shore" => (0xd9a648, 0xd9a648, 0x4f9a86, 0x1a6b5a),
-            "Kelp" => (0xdbbc7f, 0xc9a45c, 0x7fa08a, 0xa7c080),
-            HULL => (0xefe1c6, 0xd3b078, 0xa8701f, 0xeaa93f),
-            NIGHT => (0xe8e4dd, 0xa9a59d, 0x85858f, 0x4b4b55),
-            _ => (badge::DEEP[1], 0xcdb27c, badge::DEEP[2], badge::DEEP[3]),
-        };
-        let moon = if minimal && offer::light_taskbar() { dusk } else { moon };
-        Badge::from_rgba(badge::draw(size as usize, [THEMES[which].back, moon, behind, front], !minimal), size, size).ok()
-    }
-
     /// The names the style sheet uses.
     fn css(&self) -> String {
         let Theme { back, dim, lift, line, ink, soft, faint, page, person, tag, lit, bad, .. } = self;
@@ -504,7 +525,7 @@ struct Journal {
     /// Focus mode: only the page, and only the paragraph being written.
     calm: Signal<bool>,
     prompts: Signal<bool>,
-    minimal: Signal<bool>,
+    icon: Signal<Mark>,
     /// The open tabs and which one is showing. `view` and `back` hold the live state of that one.
     tabs: Signal<Vec<Tab>>,
     at: Signal<usize>,
@@ -813,7 +834,7 @@ impl Journal {
                 self.trim.set(Theme::trim());
                 self.face.set(face_now());
                 self.size.set(size_now());
-                self.minimal.set(minimal());
+                self.icon.set(Mark::chosen());
             }
             News::Quit => {
                 saver().flush();
@@ -1225,14 +1246,17 @@ impl Journal {
 
     /// Puts the icon on this window. Windows makes the smaller sizes itself, sharpest from twice as big.
     fn wear(self) {
-        let (which, minimal) = (*self.theme.read(), *self.minimal.read());
+        let (theme, icon) = (*self.theme.read(), *self.icon.read());
         let window = window();
         let size = |points: f64| (points * window.scale_factor()).round() as u32;
-        window.set_window_icon(Theme::badge(which, minimal, size(32.0)));
+        window.set_window_icon(icon.badge(theme, size(32.0)));
         #[cfg(windows)]
         {
             use dioxus::desktop::tao::platform::windows::WindowExtWindows;
-            window.set_taskbar_icon(Theme::badge(which, minimal, size(48.0)));
+            window.set_taskbar_icon(icon.badge(theme, size(48.0)));
+            let dress = icon.dress(theme);
+            // The moon is in the name too, as it is not the same on a light taskbar.
+            links::wear(format!("{}-{:06x}{}", THEMES[icon.of.unwrap_or(theme)].name, dress[1], if icon.minimal { "-minimal" } else { "" }), dress, !icon.minimal);
         }
     }
 
@@ -1399,7 +1423,7 @@ fn Shell(start: Option<Start>) -> Element {
             lone,
             turned: Signal::new(choice("turned").unwrap_or_default().split('|').filter(|s| !s.is_empty()).map(String::from).collect()),
             prompts: Signal::new(choice("prompt").as_deref() != Some("off")),
-            minimal: Signal::new(minimal()),
+            icon: Signal::new(Mark::chosen()),
         }
     });
     let mut trouble = app.trouble;
@@ -2563,9 +2587,12 @@ fn SettingsView() -> Element {
                 }
             }
             h2 { "App icon" }
-            div { class: "pick", role: "group", "aria-label": "App icon",
-                for (on, name) in [(false, "Match my theme"), (true, "Minimal")] {
-                    button { "aria-pressed": "{*app.minimal.read() == on}", onclick: move |_| { app.minimal.set(on); remember("icon", if on { "minimal" } else { "theme" }); tell(News::Look) }, "{name}" }
+            p { class: "under", style: "margin-bottom:10px", {if cfg!(windows) { "Pick one for the taskbar and your shortcuts. My theme changes with the colors above. The taskbar can take a few seconds." } else { "Pick one for the window. My theme changes with the colors above." }} }
+            for minimal in [false, true] {
+                div { class: "icons", role: "group", "aria-label": if minimal { "App icon, without a box" } else { "App icon" },
+                    for of in std::iter::once(None).chain((0..THEMES.len()).map(Some)) {
+                        IconChoice { of, minimal }
+                    }
                 }
             }
             h2 { "Font" }
@@ -2607,6 +2634,24 @@ fn SettingsView() -> Element {
                 for (typed, class, shown) in GUIDE { code { "{typed}" } span { class, "{shown}" } }
             }
             p { class: "under", style: "margin-top:16px", "Don't want to remember any of it? Type / for a menu, or select some words and a small bar appears." }
+        }
+    }
+}
+
+/// One icon to pick, as it will look.
+#[component]
+fn IconChoice(of: Option<usize>, minimal: bool) -> Element {
+    let mut app = use_context::<Journal>();
+    let icon = Mark { of, minimal };
+    let name = of.map_or("My theme", |i| THEMES[i].name);
+    let id = format!("moon{}{}", of.map_or(0, |i| i + 1), if minimal { "m" } else { "" });
+    rsx! {
+        button {
+            "aria-pressed": "{*app.icon.read() == icon}",
+            "aria-label": if minimal { "{name}, without a box" } else { "{name}" },
+            onclick: move |_| { app.icon.set(icon); remember("icon", &icon.said()); tell(News::Look) },
+            i { dangerous_inner_html: badge::svg(&id, icon.dress(*app.theme.read()), !minimal) }
+            "{name}"
         }
     }
 }

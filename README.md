@@ -56,7 +56,7 @@ Not yet. See [what's next](#whats-next).
 | Tabs, or two notes side by side | Folders and bookmarks | Export to Markdown, web page or JSON |
 | Focus mode | Every note that links here | Separate vaults for work, school and home |
 
-There are five color themes and five typefaces, and the icon on your taskbar matches the theme.
+There are five color themes and five typefaces. Pick any of their icons for your taskbar, or let it follow the theme.
 
 <p>
   <img src="docs/map.png" alt="The brain map" width="49%">

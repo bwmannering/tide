@@ -68,8 +68,25 @@ pub fn draw(size: usize, dress: Dress, boxed: bool) -> Vec<u8> {
     out
 }
 
+/// The icon as a drawing for a page. `id` has to be its own on that page.
+pub fn svg(id: &str, dress: Dress, boxed: bool) -> String {
+    let [back, moon, behind, front] = dress.map(|c| format!("#{c:06x}"));
+    let line = |w: &[(f64, f64); 7]| {
+        let p = w.map(|(x, y)| format!("{x} {y}"));
+        format!("M{}C{} {} {} {} {} {}V256H0z", p[0], p[1], p[2], p[3], p[4], p[5], p[6])
+    };
+    let (back, grow) = if boxed { (format!("<rect x=\"10\" y=\"10\" width=\"236\" height=\"236\" rx=\"56\" fill=\"{back}\"/>"), 1.0) } else { (String::new(), 112.0 / MOON) };
+    format!(
+        "<svg viewBox=\"0 0 256 256\" aria-hidden=\"true\"><clipPath id=\"{id}\"><circle cx=\"128\" cy=\"128\" r=\"{MOON}\"/></clipPath>{back}\
+         <g transform=\"translate(128 128) scale({grow}) translate(-128 -128)\"><g clip-path=\"url(#{id})\"><circle cx=\"128\" cy=\"128\" r=\"86\" fill=\"{moon}\"/>\
+         <path d=\"{}\" fill=\"{behind}\"/><path d=\"{}\" fill=\"{front}\"/></g></g></svg>",
+        line(&BEHIND),
+        line(&FRONT)
+    )
+}
+
 /// An icon file for Windows, with every size it asks for.
-pub fn file(dress: Dress) -> Vec<u8> {
+pub fn file(dress: Dress, boxed: bool) -> Vec<u8> {
     const SIZES: [usize; 8] = [256, 64, 48, 40, 32, 24, 20, 16];
     let mut head = vec![0, 0, 1, 0, SIZES.len() as u8, 0];
     let mut body = Vec::new();
@@ -84,7 +101,7 @@ pub fn file(dress: Dress) -> Vec<u8> {
         for n in [40, size as u32, size as u32 * 2, 1 | 32 << 16, 0, 0, 0, 0, 0, 0] {
             body.extend(n.to_le_bytes());
         }
-        for row in draw(size, dress, true).chunks(size * 4).rev() {
+        for row in draw(size, dress, boxed).chunks(size * 4).rev() {
             body.extend(row.chunks(4).flat_map(|p| [p[2], p[1], p[0], p[3]]));
         }
         body.resize(body.len() + mask, 0);
@@ -117,7 +134,7 @@ mod tests {
 
     #[test]
     fn the_icon_file_says_where_each_size_is() {
-        let all = file(DEEP);
+        let all = file(DEEP, true);
         let n = |at: usize| u32::from_le_bytes(all[at..at + 4].try_into().unwrap()) as usize;
         let mut end = 6 + 16 * 8;
         for i in 0..8 {
