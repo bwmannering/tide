@@ -8,6 +8,9 @@ pub const DEEP: Dress = [0x101d24, 0xe6d8bb, 0x3b8f8f, 0x56cda2];
 
 /// Where the picture is 256 wide, the moon is this far from the middle to its edge.
 const MOON: f64 = 84.0;
+/// How much bigger it is shown in its box, and without one, where it fills the picture.
+const IN_BOX: f64 = 106.0 / MOON;
+const ALONE: f64 = 127.0 / MOON;
 /// The top of each wave, as two curves from the left edge to the right one.
 const BEHIND: [(f64, f64); 7] = [(0.0, 172.0), (40.0, 176.0), (84.0, 170.0), (124.0, 156.0), (164.0, 142.0), (212.0, 134.0), (256.0, 150.0)];
 const FRONT: [(f64, f64); 7] = [(0.0, 180.0), (44.0, 160.0), (92.0, 160.0), (132.0, 178.0), (172.0, 196.0), (216.0, 196.0), (256.0, 174.0)];
@@ -37,7 +40,7 @@ pub fn draw(size: usize, dress: Dress, boxed: bool) -> Vec<u8> {
     /// Looks at each pixel in this many places across and down, which makes the edges smooth.
     const FINE: usize = 8;
     let wide = size * FINE;
-    let grow = if boxed { 1.0 } else { 112.0 / MOON };
+    let grow = if boxed { IN_BOX } else { ALONE };
     let place = |i: usize| (i as f64 + 0.5) * 256.0 / wide as f64;
     let inner = |v: f64| (v - 128.0) / grow + 128.0;
     let tops: Vec<(f64, f64)> = (0..wide).map(|x| inner(place(x)).clamp(0.0, 256.0)).map(|x| (top(&BEHIND, x), top(&FRONT, x))).collect();
@@ -48,8 +51,8 @@ pub fn draw(size: usize, dress: Dress, boxed: bool) -> Vec<u8> {
             return Some(dress[if my >= tops[x].1 { 3 } else if my >= tops[x].0 { 2 } else { 1 }]);
         }
         // A square with round corners.
-        let past = |v: f64| ((v - 128.0).abs() - 62.0).max(0.0);
-        (boxed && past(px).hypot(past(py)) <= 56.0).then_some(dress[0])
+        let past = |v: f64| ((v - 128.0).abs() - 70.0).max(0.0);
+        (boxed && past(px).hypot(past(py)) <= 58.0).then_some(dress[0])
     };
     let mut out = Vec::with_capacity(size * size * 4);
     for y in 0..size {
@@ -75,7 +78,7 @@ pub fn svg(id: &str, dress: Dress, boxed: bool) -> String {
         let p = w.map(|(x, y)| format!("{x} {y}"));
         format!("M{}C{} {} {} {} {} {}V256H0z", p[0], p[1], p[2], p[3], p[4], p[5], p[6])
     };
-    let (back, grow) = if boxed { (format!("<rect x=\"10\" y=\"10\" width=\"236\" height=\"236\" rx=\"56\" fill=\"{back}\"/>"), 1.0) } else { (String::new(), 112.0 / MOON) };
+    let (back, grow) = if boxed { (format!("<rect width=\"256\" height=\"256\" rx=\"58\" fill=\"{back}\"/>"), IN_BOX) } else { (String::new(), ALONE) };
     format!(
         "<svg viewBox=\"0 0 256 256\" aria-hidden=\"true\"><clipPath id=\"{id}\"><circle cx=\"128\" cy=\"128\" r=\"{MOON}\"/></clipPath>{back}\
          <g transform=\"translate(128 128) scale({grow}) translate(-128 -128)\"><g clip-path=\"url(#{id})\"><circle cx=\"128\" cy=\"128\" r=\"86\" fill=\"{moon}\"/>\
@@ -124,9 +127,9 @@ mod tests {
                 (u32::from_be_bytes([0, all[i], all[i + 1], all[i + 2]]), all[i + 3])
             };
             assert_eq!(at(0.5, 0.3), (DEEP[1], 255), "moon");
-            assert_eq!(at(0.45, 0.78), (DEEP[3], 255), "wave in front");
+            assert_eq!(at(0.45, 0.84), (DEEP[3], 255), "wave in front");
             assert_eq!(at(0.0, 0.0).1, 0, "corners are see-through");
-            assert_eq!(at(0.5, 0.09).0, if boxed { DEEP[0] } else { DEEP[1] });
+            assert_eq!(at(0.5, 0.04).0, if boxed { DEEP[0] } else { DEEP[1] });
         }
         let big = draw(256, DEEP, true);
         assert_eq!(big[(155 * 256 + 190) * 4..][..4], [0x3b, 0x8f, 0x8f, 255], "wave behind");

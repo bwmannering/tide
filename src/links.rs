@@ -4,20 +4,28 @@
 use brain::badge::{self, Dress};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 use std::time::Duration;
 use windows::core::{Interface, HSTRING};
 use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, STGM_READWRITE};
-use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Programs, FOLDERID_RoamingAppData, IShellLinkW, ITaskbarList, SHChangeNotify, SHGetKnownFolderPath, ShellLink, TaskbarList, KF_FLAG_DEFAULT, SHCNE_UPDATEITEM, SHCNF_PATHW};
+use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Programs, FOLDERID_RoamingAppData, IShellLinkW, ITaskbarList, SHChangeNotify, SHGetKnownFolderPath, ShellLink, TaskbarList, KF_FLAG_DEFAULT, SHCNE_UPDATEITEM, SHCNF_FLUSH, SHCNF_PATHW};
 use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetForegroundWindow, GetWindowTextLengthW, GetWindowThreadProcessId, IsWindowVisible};
 
 /// Puts an icon on the shortcuts, once nothing else was chosen for a moment.
+///
+/// Windows does not look at a shortcut again while its window is on the taskbar. So the window goes away, the shortcut changes, and it comes back.
+/// It can miss the first change of a shortcut for up to three seconds, so once nothing more is chosen it all happens once more.
 pub fn wear(name: String, dress: Dress, boxed: bool) {
     static LAST: AtomicU64 = AtomicU64::new(0);
+    /// Held while the taskbar changes. Whether the second time is still to come.
+    static AGAIN: Mutex<bool> = Mutex::new(false);
     let turn = LAST.fetch_add(1, Ordering::SeqCst) + 1;
     std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(400));
-        if LAST.load(Ordering::SeqCst) != turn {
+        std::thread::sleep(Duration::from_millis(250));
+        let latest = || LAST.load(Ordering::SeqCst) == turn;
+        let mut again = AGAIN.lock().unwrap_or_else(|e| e.into_inner());
+        if !latest() {
             return;
         }
         let Ok(me) = std::env::current_exe() else { return };
@@ -30,28 +38,29 @@ pub fn wear(name: String, dress: Dress, boxed: bool) {
             return;
         }
         let Some(icon) = kept(&me, &name, dress, boxed) else { return };
-        let mut changed = false;
-        for (at, link) in mine {
-            changed |= put(&at, &link, &icon).unwrap_or(false);
+        // The one Tide came with is as good, if that is the one wanted.
+        let first = (dress == badge::DEEP && boxed).then(|| me.with_file_name("tide.ico"));
+        let mine: Vec<_> = mine.into_iter().filter(|(_, link)| !first.as_ref().is_some_and(|f| wears(link, f))).collect();
+        if mine.iter().any(|(_, link)| !wears(link, &icon)) {
+            look_again(&mine, &icon);
+            *again = true;
         }
-        // Windows takes up to three seconds to notice. Pinned ones change by themselves then, the places of open windows do not.
-        if changed {
+        if *again {
+            drop(again);
             std::thread::sleep(Duration::from_millis(3500));
-            if LAST.load(Ordering::SeqCst) == turn {
-                show_again();
+            let mut again = AGAIN.lock().unwrap_or_else(|e| e.into_inner());
+            if latest() {
+                look_again(&mine, &icon);
+                *again = false;
             }
         }
     });
 }
 
 /// The file an icon is in. It is written the first time it is needed, each under a name of its own, as Windows remembers what a file looked like.
+/// So the number goes up when the drawing changes.
 fn kept(me: &Path, name: &str, dress: Dress, boxed: bool) -> Option<PathBuf> {
-    let home = me.parent()?;
-    let own = home.join("tide.ico");
-    if boxed && dress == badge::DEEP && own.exists() {
-        return Some(own);
-    }
-    let at = home.join("icons").join(format!("{name}.ico"));
+    let at = me.parent()?.join("icons").join(format!("{name}-2.ico"));
     if !at.exists() {
         std::fs::create_dir_all(at.parent()?).ok()?;
         std::fs::write(&at, badge::file(dress, boxed)).ok()?;
@@ -98,25 +107,29 @@ fn opens(at: &Path, me: &Path) -> Option<IShellLinkW> {
     }
 }
 
-/// Gives a shortcut this icon, and answers whether it had another.
-fn put(at: &Path, link: &IShellLinkW, icon: &Path) -> windows::core::Result<bool> {
+/// Whether a shortcut has this icon.
+fn wears(link: &IShellLinkW, icon: &Path) -> bool {
+    let (mut room, mut which) = ([0u16; 1024], 0);
     // SAFETY: as above.
-    unsafe {
-        let (mut room, mut which) = ([0u16; 1024], 0);
-        link.GetIconLocation(&mut room, &mut which)?;
-        if same(Path::new(&text(&room)), icon) {
-            return Ok(false);
-        }
-        link.SetIconLocation(&HSTRING::from(icon), 0)?;
-        let at = HSTRING::from(at);
-        link.cast::<IPersistFile>()?.Save(&at, true)?;
-        SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, Some(at.as_ptr().cast()), None);
-    }
-    Ok(true)
+    unsafe { link.GetIconLocation(&mut room, &mut which) }.is_ok() && same(Path::new(&text(&room)), icon)
 }
 
-/// An open window's place on the taskbar keeps the icon it came with, so it goes away and comes back.
-fn show_again() {
+/// Gives a shortcut this icon and has Windows look at it.
+fn put(at: &Path, link: &IShellLinkW, icon: &Path) -> windows::core::Result<()> {
+    // SAFETY: as above.
+    unsafe {
+        let at = HSTRING::from(at);
+        if !wears(link, icon) {
+            link.SetIconLocation(&HSTRING::from(icon), 0)?;
+            link.cast::<IPersistFile>()?.Save(&at, true)?;
+        }
+        SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSH, Some(at.as_ptr().cast()), None);
+    }
+    Ok(())
+}
+
+/// Takes Tide's windows off the taskbar, gives the shortcuts their icon, and puts the windows back.
+fn look_again(mine: &[(PathBuf, IShellLinkW)], icon: &Path) {
     extern "system" fn one(window: HWND, all: LPARAM) -> windows::core::BOOL {
         // SAFETY: `all` is the list below, which outlives the search.
         unsafe {
@@ -139,7 +152,11 @@ fn show_again() {
         for w in &all {
             let _ = bar.DeleteTab(*w);
         }
-        std::thread::sleep(Duration::from_millis(120));
+        std::thread::sleep(Duration::from_millis(150));
+        for (at, link) in mine {
+            let _ = put(at, link, icon);
+        }
+        std::thread::sleep(Duration::from_millis(300));
         for w in &all {
             let _ = bar.AddTab(*w);
             if GetForegroundWindow() == *w {
